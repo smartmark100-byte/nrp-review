@@ -1,0 +1,10 @@
+{
+  "name": "NRP 新生兒急救複習",
+  "short_name": "NRP 複習",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f5fbf",
+  "lang": "zh-Hant-TW"
+}

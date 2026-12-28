@@ -25,72 +25,13 @@ import {
   useState,
   type CSSProperties,
 } from "./ui";
-
-type Node = Parameters<typeof Stack>[0]["children"];
-
-const TWO_COL = "repeat(auto-fit, minmax(300px, 1fr))";
-
-function NewTag({ old }: { old?: string }) {
-  const t = useTheme();
-  return (
-    <span
-      title={old ? `舊版：${old}` : "9th edition 更新"}
-      style={{
-        display: "inline-block",
-        marginLeft: 6,
-        padding: "0 5px",
-        borderRadius: 4,
-        fontSize: 11,
-        lineHeight: "16px",
-        fontWeight: 600,
-        color: t.text.onAccent,
-        background: t.accent.control,
-        whiteSpace: "nowrap",
-        verticalAlign: "middle",
-      }}
-    >
-      更新
-    </span>
-  );
-}
-
-function U({ children, old }: { children: Node; old: string }) {
-  return (
-    <span>
-      {children}
-      <NewTag old={old} />
-      <Text as="span" size="small" tone="tertiary">
-        {" "}
-        （舊：{old}）
-      </Text>
-    </span>
-  );
-}
-
-function Bullets({ items }: { items: Node[] }) {
-  const t = useTheme();
-  return (
-    <ul style={{ margin: 0, paddingLeft: 18, color: t.text.primary, fontSize: 14, lineHeight: "21px" }}>
-      {items.map((it, i) => (
-        <li key={i} style={{ marginBottom: 4 }}>
-          {it}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Section({ title, tag, children }: { title: string; tag?: boolean; children: Node }) {
-  return (
-    <Stack gap={8}>
-      <H3>
-        {title}
-        {tag ? <NewTag /> : null}
-      </H3>
-      {children}
-    </Stack>
-  );
-}
+import { NewTag, U, Bullets, Section, Option, shuffle, TWO_COL, type Node } from "./common";
+import { SPO2, ETT, DEPTH, MRSOPA, fmt, ettByWeight, ettByGa, depthByWeight, PRESETS } from "./clinical";
+import { QS, type Q } from "./bank";
+import { Learn } from "./learn";
+import { Duty } from "./duty";
+import { Sim } from "./sim";
+import { record } from "./srs";
 
 /* ---------------- Updates ---------------- */
 
@@ -547,42 +488,6 @@ function Algorithm() {
   );
 }
 
-const SPO2 = [
-  ["2 分鐘", "65–70%"],
-  ["3 分鐘", "70–75%"],
-  ["4 分鐘", "75–80%"],
-  ["5 分鐘", "80–85%"],
-  ["10 分鐘", "85–95%"],
-];
-
-const ETT = [
-  { w: "<800 g", ga: "22–25 週", size: "2.5 mm（可選 2.0）", suction: "5F" },
-  { w: "800–1,200 g", ga: "26–28 週", size: "2.5 mm", suction: "5 或 6F" },
-  { w: "1,201–2,200 g", ga: "29–34 週", size: "3.0 mm", suction: "6 或 8F" },
-  { w: ">2,200 g", ga: ">34 週", size: "3.5 mm", suction: "8F" },
-];
-
-const DEPTH = [
-  { ga: "<23", lo: 0, hi: 22, w: "<500", wlo: 0, whi: 499, cm: "5.0–5.5" },
-  { ga: "23–24", lo: 23, hi: 24, w: "500–600", wlo: 500, whi: 600, cm: "5.5" },
-  { ga: "25–26", lo: 25, hi: 26, w: "700–800", wlo: 700, whi: 800, cm: "6.0" },
-  { ga: "27–29", lo: 27, hi: 29, w: "900–1,000", wlo: 900, whi: 1000, cm: "6.5" },
-  { ga: "30–32", lo: 30, hi: 32, w: "1,100–1,400", wlo: 1100, whi: 1400, cm: "7.0" },
-  { ga: "33–34", lo: 33, hi: 34, w: "1,500–1,800", wlo: 1500, whi: 1800, cm: "7.5" },
-  { ga: "35–37", lo: 35, hi: 37, w: "1,900–2,400", wlo: 1900, whi: 2400, cm: "8.0" },
-  { ga: "38–40", lo: 38, hi: 40, w: "2,500–3,100", wlo: 2500, whi: 3100, cm: "8.5" },
-  { ga: "41–43", lo: 41, hi: 43, w: "3,200–4,200", wlo: 3200, whi: 4200, cm: "9.0" },
-];
-
-const MRSOPA = [
-  ["M", "Mask adjustment", "重新貼合面罩、提起下顎，可改雙手固定"],
-  ["R", "Reposition", "頭頸擺在中立或輕微後仰"],
-  ["S", "Suction", "抽吸口鼻分泌物"],
-  ["O", "Open mouth", "以手指輕輕打開嘴巴"],
-  ["P", "Pressure increase", "每次增加 5–10 cm H₂O"],
-  ["A", "Alternative airway", "放置喉罩或氣管內管"],
-];
-
 function Reference() {
   return (
     <Stack gap={24}>
@@ -682,41 +587,6 @@ function Reference() {
 }
 
 /* ---------------- Calculator ---------------- */
-
-function fmt(n: number, d = 2) {
-  return Number(n.toFixed(d)).toString();
-}
-
-function ettByWeight(g: number) {
-  if (g < 800) return ETT[0];
-  if (g <= 1200) return ETT[1];
-  if (g <= 2200) return ETT[2];
-  return ETT[3];
-}
-function ettByGa(w: number) {
-  if (w <= 25) return ETT[0];
-  if (w <= 28) return ETT[1];
-  if (w <= 34) return ETT[2];
-  return ETT[3];
-}
-function depthByWeight(grams: number) {
-  const g = Math.floor(grams);
-  const hit = DEPTH.find((d) => g >= d.wlo && g <= d.whi);
-  if (hit) return `${hit.cm} cm`;
-  if (g > 4200) return "超出表格（>4,200 g）";
-  const idx = DEPTH.findIndex((d) => g < d.wlo);
-  const lo = DEPTH[idx - 1].cm.split("–").pop();
-  const hi = DEPTH[idx].cm.split("–")[0];
-  return lo === hi ? `${lo} cm` : `${lo}–${hi} cm（介於兩區間）`;
-}
-
-const PRESETS = [
-  { label: "24 週 600 g", g: "600", w: "24" },
-  { label: "28 週 1,000 g", g: "1000", w: "28" },
-  { label: "32 週 1,600 g", g: "1600", w: "32" },
-  { label: "35 週 2,300 g", g: "2300", w: "35" },
-  { label: "39 週 3,000 g", g: "3000", w: "39" },
-];
 
 function Calculator() {
   const t = useTheme();
@@ -843,49 +713,10 @@ function Calculator() {
 
 /* ---------------- Recall ---------------- */
 
-type Q = { q: string; a: string; opts: string[]; why: string; upd?: boolean };
-
-const QS: Q[] = [
-  { q: "不需立即急救的新生兒，建議延遲夾臍多久？", a: "至少 60 秒", opts: ["至少 60 秒", "30 秒", "立即夾臍", "至少 5 分鐘"], why: "第 9 版由 30–60 秒延長為至少 60 秒。", upd: true },
-  { q: "哪一類新生兒不可做 intact cord milking？", a: "<28 週", opts: ["<28 週", "36 週無活力", "40 週無活力", "38 週無活力"], why: "<28 週 cord milking 與嚴重 IVH 風險增加有關。" },
-  { q: "第 9 版的換氣速率是多少？", a: "30–60 次/分", opts: ["30–60 次/分", "40–60 次/分", "20–30 次/分", "60–80 次/分"], why: "由 40–60 次/分擴大為 30–60 次/分。", upd: true },
-  { q: "28 週早產兒開始呼吸支持時的初始 FiO₂？", a: "≥30%", opts: ["≥30%", "21%", "21–30%", "一律 100%"], why: "<32 週初始 FiO₂ ≥30%（AHA/AAP 寫 30–100%）。", upd: true },
-  { q: "33 週早產兒的初始 FiO₂？", a: "21–30%", opts: ["21–30%", "固定 21%", "≥50%", "100%"], why: "32–34 週為 21–30%。", upd: true },
-  { q: "目標 SpO₂ 表從何時開始？數值多少？", a: "2 分鐘 65–70%", opts: ["2 分鐘 65–70%", "1 分鐘 60–65%", "2 分鐘 75–80%", "5 分鐘 65–70%"], why: "刪除 1 分鐘的目標。", upd: true },
-  { q: "出生 5 分鐘的目標 SpO₂？", a: "80–85%", opts: ["80–85%", "70–75%", "90–95%", "75–80%"], why: "2 分鐘 65–70%，之後每分鐘加 5%，到 5 分鐘為 80–85%。" },
-  { q: "足月兒建議的初始 PIP？", a: "25 cm H₂O", opts: ["25 cm H₂O", "15 cm H₂O", "20 cm H₂O", "40 cm H₂O"], why: "建議 25 cm H₂O，≥32 週可接受範圍 25–30。", upd: true },
-  { q: "開始換氣後多久心跳未上升且胸部無起伏，應啟動矯正步驟？", a: "15–30 秒內", opts: ["15–30 秒內", "5 秒內", "60 秒後", "2 分鐘後"], why: "由 15 秒延長為 15–30 秒。", upd: true },
-  { q: "1,100 g 新生兒的 ETT 內徑？", a: "2.5 mm", opts: ["2.5 mm", "3.0 mm", "3.5 mm", "2.0 mm 為首選"], why: "800–1,200 g 用 2.5 mm；舊版 1–2 kg 用 3.0 mm。", upd: true },
-  { q: "2,100 g 新生兒的 ETT 內徑？", a: "3.0 mm", opts: ["3.0 mm", "3.5 mm", "2.5 mm", "4.0 mm"], why: "1,201–2,200 g 用 3.0 mm；舊版 >2 kg 用 3.5 mm。", upd: true },
-  { q: "ETT 深度刻度應對齊哪裡？", a: "上牙齦前緣中線", opts: ["上牙齦前緣中線", "上唇", "嘴角", "下唇"], why: "由 tip-to-lip 改為 tip-to-gum。", upd: true },
-  { q: "30 週新生兒的 ETT 深度？", a: "7.0 cm", opts: ["7.0 cm", "6.0 cm", "8.0 cm", "9.0 cm"], why: "30–32 週為 7.0 cm。" },
-  { q: "何時開始胸外按壓？", a: "有效換氣 30 秒後 HR 仍 <60", opts: ["有效換氣 30 秒後 HR 仍 <60", "出生時 HR <100", "初始步驟後 HR <60 立即開始", "SpO₂ <60%"], why: "必須先確認胸部有起伏的有效換氣 30 秒，最好經替代氣道。" },
-  { q: "胸外按壓與換氣的比例及每分鐘次數？", a: "3:1，90 次按壓 + 30 次換氣", opts: ["3:1，90 次按壓 + 30 次換氣", "15:2，100 次按壓", "30:2，120 次按壓", "5:1，100 次按壓 + 20 次換氣"], why: "每 2 秒一個 3:1 循環。" },
-  { q: "2.5 kg 新生兒的 IV epinephrine 劑量？", a: "0.5 mL（0.1 mg/mL）", opts: ["0.5 mL（0.1 mg/mL）", "0.25 mL（0.1 mg/mL）", "2.5 mL（0.1 mg/mL）", "0.5 mL（1 mg/mL）"], why: "0.02 mg/kg = 0.2 mL/kg × 2.5 kg = 0.5 mL。" },
-  { q: "IV epinephrine 後沖管用多少 NS？", a: "3 mL", opts: ["3 mL", "0.5 mL", "1 mL/kg", "不需沖管"], why: "不論體重皆用 3 mL NS。" },
-  { q: "ETT epinephrine 的建議劑量？", a: "0.1 mg/kg（1 mL/kg）", opts: ["0.1 mg/kg（1 mL/kg）", "0.02 mg/kg（0.2 mL/kg）", "0.01 mg/kg（0.1 mL/kg）", "1 mg/kg"], why: "範圍 0.05–0.1 mg/kg，不沖管。" },
-  { q: "ETT epinephrine 無效，1 分鐘後 UVC 放好，下一步？", a: "立即給 IV epinephrine", opts: ["立即給 IV epinephrine", "等到滿 3 分鐘再給", "再給一次 ETT 劑量", "改給 sodium bicarbonate"], why: "AHA/AAP 2025：取得血管通路後立即給藥，不受給藥間隔限制。" },
-  { q: "3 kg 新生兒的體積擴充量？", a: "30 mL，5–10 分鐘", opts: ["30 mL，5–10 分鐘", "60 mL，快速推注", "15 mL，30 分鐘", "90 mL，5 分鐘"], why: "NRP 為 10 mL/kg，5–10 分鐘給完。" },
-  { q: "Preductal SpO₂ 探頭放在哪裡？", a: "右手或右手腕", opts: ["右手或右手腕", "左手", "右腳", "左腳"], why: "右手反映供應心臟與腦部的血氧。" },
-  { q: "喉罩可作為初始換氣裝置的適用週數（AHA/AAP 2025）？", a: "≥34 週", opts: ["≥34 週", "≥28 週", "≥24 週", "任何週數"], why: "AHA/AAP 2025 限 ≥34+0 週。", upd: true },
-  { q: "新生兒體溫目標？", a: "36.5–37.5 °C", opts: ["36.5–37.5 °C", "35.5–36.5 °C", "37.5–38.5 °C", "34–35 °C"], why: "避免 <36 °C 低體溫與 >38 °C 高體溫。" },
-  { q: "胎便染色羊水且無活力的新生兒，首要處置？", a: "初始步驟，需要時開始 PPV", opts: ["初始步驟，需要時開始 PPV", "常規插管抽吸胎便", "先給 epinephrine", "延後 2 分鐘再評估"], why: "不建議常規氣管內抽吸；只有氣道阻塞時才插管抽吸。" },
-  { q: "PEEP 的初始設定？", a: "5 cm H₂O", opts: ["5 cm H₂O", "0 cm H₂O", "10 cm H₂O", "15 cm H₂O"], why: "PEEP 維持 5 cm H₂O。" },
-  { q: "胸外按壓者建議多久輪替？", a: "每 2–5 分鐘", opts: ["每 2–5 分鐘", "每 30 秒", "每 10 分鐘", "不需輪替"], why: "AHA/AAP 2025 新增，於評估心跳時換手。", upd: true },
-];
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 function Recall() {
   const [mode, setMode] = useStoredState<"quiz" | "cards">("recall.mode", "quiz", (v) => v === "quiz" || v === "cards");
   const [onlyUpd, setOnlyUpd] = useStoredState("recall.onlyUpd", false);
+  const [all, setAll] = useStoredState("recall.all", false);
   const pool = QS.map((q, i) => ({ ...q, i })).filter((q) => !onlyUpd || q.upd);
   return (
     <Stack gap={16}>
@@ -894,40 +725,17 @@ function Recall() {
         <Pill active={mode === "quiz"} onClick={() => setMode("quiz")}>選擇題測驗</Pill>
         <Pill active={mode === "cards"} onClick={() => setMode("cards")}>閃卡</Pill>
         <Pill active={onlyUpd} onClick={() => setOnlyUpd(!onlyUpd)}>只看更新內容</Pill>
+        {mode === "quiz" && !onlyUpd ? <Pill active={all} onClick={() => setAll(!all)}>{all ? `全部 ${QS.length} 題` : "每回 20 題"}</Pill> : null}
       </Row>
-      {mode === "quiz" ? <Quiz key={`q${onlyUpd}`} pool={pool} /> : <Cards key={`c${onlyUpd}`} pool={pool} />}
+      {mode === "quiz" ? <Quiz key={`q${onlyUpd}${all}`} pool={pool} size={all || onlyUpd ? pool.length : 20} /> : <Cards key={`c${onlyUpd}`} pool={pool} />}
     </Stack>
   );
 }
 
 type PQ = Q & { i: number };
 
-function Option({ label, state, onClick }: { label: string; state: "idle" | "right" | "wrong" | "dim"; onClick: () => void }) {
-  const t = useTheme();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={state !== "idle"}
-      style={{
-        textAlign: "left",
-        padding: "10px 12px",
-        borderRadius: 6,
-        fontSize: 14,
-        fontFamily: "inherit",
-        cursor: state === "idle" ? "pointer" : "default",
-        color: state === "dim" ? t.text.tertiary : t.text.primary,
-        background: state === "right" ? t.diff.insertedLine : state === "wrong" ? t.diff.removedLine : t.bg.editor,
-        border: `1px solid ${state === "right" ? t.diff.stripAdded : state === "wrong" ? t.diff.stripRemoved : t.stroke.secondary}`,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-function Quiz({ pool }: { pool: PQ[] }) {
-  const [order, setOrder] = useState(() => shuffle(pool));
+function Quiz({ pool, size }: { pool: PQ[]; size: number }) {
+  const [order, setOrder] = useState(() => shuffle(pool).slice(0, size));
   const [n, setN] = useState(0);
   const [opts, setOpts] = useState(() => shuffle(order[0].opts));
   const [pick, setPick] = useState<string | null>(null);
@@ -936,7 +744,7 @@ function Quiz({ pool }: { pool: PQ[] }) {
   const [best, setBest] = useStoredState<Record<string, number>>("quiz.best", {}, isNumberRecord);
 
   const restart = (list: PQ[]) => {
-    const o = shuffle(list);
+    const o = shuffle(list).slice(0, size);
     setOrder(o);
     setN(0);
     setOpts(shuffle(o[0].opts));
@@ -946,11 +754,11 @@ function Quiz({ pool }: { pool: PQ[] }) {
   };
 
   if (n >= order.length) {
-    const key = String(pool.length);
+    const key = String(size);
     return (
       <Stack gap={12}>
         <Stat value={`${score} / ${order.length}`} label="本次答對" tone={score === order.length ? "success" : "info"} />
-        {best[key] !== undefined ? <Text size="small" tone="tertiary">這組題目最佳紀錄：{best[key]} / {pool.length}</Text> : null}
+        {best[key] !== undefined ? <Text size="small" tone="tertiary">這組題目最佳紀錄：{best[key]} / {size}</Text> : null}
         {missed.length ? (
           <Table headers={["需再複習", "正確答案"]} rows={missed.map((m) => [m.q, m.a])} />
         ) : null}
@@ -965,8 +773,8 @@ function Quiz({ pool }: { pool: PQ[] }) {
   const q = order[n];
   const next = () => {
     const nn = n + 1;
-    if (nn >= order.length && order.length === pool.length) {
-      const key = String(pool.length);
+    if (nn >= order.length && order.length === size) {
+      const key = String(size);
       setBest((b) => ({ ...b, [key]: Math.max(b[key] ?? 0, score) }));
     }
     setN(nn);
@@ -993,6 +801,7 @@ function Quiz({ pool }: { pool: PQ[] }) {
                 state={pick === null ? "idle" : o === q.a ? "right" : o === pick ? "wrong" : "dim"}
                 onClick={() => {
                   setPick(o);
+                  record(q.i, o === q.a);
                   if (o === q.a) setScore(score + 1);
                   else setMissed([...missed, q]);
                 }}
@@ -1068,6 +877,7 @@ function Cards({ pool }: { pool: PQ[] }) {
               variant="secondary"
               onClick={() => {
                 setKnown(known.filter((k) => k !== c.i));
+                record(c.i, false);
                 go(1);
               }}
             >
@@ -1218,6 +1028,10 @@ const SOURCES: [string, string][] = [
   ["臺灣兒科醫學會：NRP 第九版課程", "https://www.pediatr.org.tw/event/content.php?id=21157"],
   ["Canadian Paediatric Society NRP 9th Edition 變更（PDF）", "https://cps.ca/uploads/nrp/NRP_9Ed_CDN_Practice_Changes_2026_07_EN.pdf"],
   ["Perinatal Services BC NRP 9th Edition Practice Resource（PDF）", "https://cms.psbchealthhub.ca/sites/default/files/2023-11/NRP_Practice_Resource1.pdf"],
+  ["台灣新生兒科醫學會 NRP Megacode 評估表（PDF）", "https://www.tsn-neonatology.com/retrieve/filedownload/20260610160149.pdf"],
+  ["Canadian Paediatric Society NRP FAQ", "https://cps.ca/en/nrp-prn/faqs"],
+  ["Canadian Paediatric Society NRP 9th Edition 裝備清單（PDF）", "https://cps.ca/uploads/nrp/NRP_9Ed_Supplies_Equipment_Checklist_2026_07_EN.pdf"],
+  ["Canadian CDH Collaborative 2023 指引更新", "https://fn.bmj.com/content/109/3/239"],
 ];
 
 function Sources() {
@@ -1243,6 +1057,9 @@ function Sources() {
 /* ---------------- App ---------------- */
 
 const TABS = [
+  ["learn", "一日學習"],
+  ["duty", "值班模式"],
+  ["sim", "模擬演練"],
   ["updates", "最新更新"],
   ["ref", "值班速查"],
   ["calc", "計算器"],
@@ -1253,8 +1070,9 @@ const TABS = [
 
 export default function NrpReview() {
   const t = useTheme();
-  const [stored, setTab] = useStoredState<string>("tab", "updates");
-  const tab = TABS.some(([k]) => k === stored) ? stored : "updates";
+  const [stored, setStored] = useStoredState<string>("tab", "learn");
+  const tab = TABS.some(([k]) => k === stored) ? stored : "learn";
+  const setTab = (k: string) => { setStored(k); window.scrollTo(0, 0); };
   return (
     <main className="app" style={{ color: t.text.primary }}>
       <Stack gap={18}>
@@ -1262,11 +1080,11 @@ export default function NrpReview() {
           <H1>NRP 新生兒急救複習</H1>
           <Text tone="secondary">依據 AHA/AAP 2025 指引與 NRP 第 9 版，對照台灣新生兒科醫學會 2026 年教材</Text>
         </Stack>
-        <Row gap={6} wrap>
+        <nav className="tabs" aria-label="主選單">
           {TABS.map(([k, l]) => (
             <Pill key={k} active={tab === k} onClick={() => setTab(k)}>{l}</Pill>
           ))}
-        </Row>
+        </nav>
         {tab === "ref" ? (
           <div style={{ borderLeft: `3px solid ${t.accent.primary}`, padding: "6px 12px" }}>
             <Text size="small">
@@ -1276,6 +1094,9 @@ export default function NrpReview() {
             </Text>
           </div>
         ) : null}
+        {tab === "learn" ? <Learn go={setTab} /> : null}
+        {tab === "duty" ? <Duty /> : null}
+        {tab === "sim" ? <Sim /> : null}
         {tab === "updates" ? <Updates /> : null}
         {tab === "ref" ? <Reference /> : null}
         {tab === "calc" ? <Calculator /> : null}
