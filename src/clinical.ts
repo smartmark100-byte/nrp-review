@@ -70,21 +70,29 @@ export const PRESETS = [
 ];
 
 
+// Integer grams keep all displayed decimal places without rounding dose limits.
+export function doses(g: number) {
+  return {
+    epiIv: g / 5000, epiIvMg: g / 50000,
+    epiIvMin: g / 10000, epiIvMax: (3 * g) / 10000,
+    epiEt: g / 1000, epiEtMg: g / 10000, epiEtMin: g / 2000,
+    vol: g / 100, volMax: g / 50,
+    capacity: g > 5000 ? "本次 IV/IO 起始量超過 1 mL，ETT 超過 5 mL，請依院內流程覆核量具與準備方式。"
+      : 3 * g > 10000 ? "IV/IO 上限超過 1 mL，請依院內流程覆核量具與準備方式。" : "",
+  };
+}
+
 export function patient(gStr: string, wStr: string) {
   const g = Number(gStr);
   const w = Math.floor(Number(wStr));
-  if (gStr.trim() === "" || wStr.trim() === "" || !(g >= 300 && g <= 6000) || !(w >= 22 && w <= 43)) return null;
+  if (gStr.trim() === "" || wStr.trim() === "" || !Number.isInteger(g) || !(g >= 300 && g <= 6000) || !(w >= 22 && w <= 43)) return null;
   const kg = g / 1000;
   const ett = ettByWeight(g);
   return {
     g,
     w,
     kg,
-    epiIv: Number((kg * 0.2).toFixed(2)),
-    epiIvMax: fmt(kg * 0.3),
-    epiEt: fmt(kg),
-    vol: fmt(kg * 10, 1),
-    volMax: fmt(kg * 20, 1),
+    ...doses(g),
     fio2: w >= 35 ? "21%" : w >= 32 ? "21–30%" : "≥30%",
     pip: w >= 32 ? "25（25–30）" : "20–25",
     ett: ett.size,

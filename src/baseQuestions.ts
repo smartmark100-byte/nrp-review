@@ -16,7 +16,7 @@ export const QS: Q[] = [
   { q: "30 週新生兒的 ETT 深度？", a: "7.0 cm", opts: ["7.0 cm", "6.0 cm", "8.0 cm", "9.0 cm"], why: "30–32 週為 7.0 cm。" },
   { q: "何時開始胸外按壓？", a: "有效換氣 30 秒後 HR 仍 <60", opts: ["有效換氣 30 秒後 HR 仍 <60", "出生時 HR <100", "初始步驟後 HR <60 立即開始", "SpO₂ <60%"], why: "必須先確認胸部有起伏的有效換氣 30 秒，最好經替代氣道。" },
   { q: "胸外按壓與換氣的比例及每分鐘次數？", a: "3:1，90 次按壓 + 30 次換氣", opts: ["3:1，90 次按壓 + 30 次換氣", "15:2，100 次按壓", "30:2，120 次按壓", "5:1，100 次按壓 + 20 次換氣"], why: "每 2 秒一個 3:1 循環。" },
-  { q: "2.5 kg 新生兒的 IV epinephrine 劑量？", a: "0.5 mL（0.1 mg/mL）", opts: ["0.5 mL（0.1 mg/mL）", "0.25 mL（0.1 mg/mL）", "2.5 mL（0.1 mg/mL）", "0.5 mL（1 mg/mL）"], why: "0.02 mg/kg = 0.2 mL/kg × 2.5 kg = 0.5 mL。" },
+  { q: "2.5 kg 新生兒依 0.02 mg/kg、0.1 mg/mL 計算的 IV epinephrine 起始體積？", a: "0.5 mL（0.1 mg/mL）", opts: ["0.5 mL（0.1 mg/mL）", "0.25 mL（0.1 mg/mL）", "2.5 mL（0.1 mg/mL）", "0.5 mL（1 mg/mL）"], why: "0.02 mg/kg = 0.2 mL/kg × 2.5 kg = 0.5 mL。" },
   { q: "IV epinephrine 後沖管用多少 NS？", a: "3 mL", opts: ["3 mL", "0.5 mL", "1 mL/kg", "不需沖管"], why: "不論體重皆用 3 mL NS。" },
   { q: "ETT epinephrine 的建議劑量？", a: "0.1 mg/kg（1 mL/kg）", opts: ["0.1 mg/kg（1 mL/kg）", "0.02 mg/kg（0.2 mL/kg）", "0.01 mg/kg（0.1 mL/kg）", "1 mg/kg"], why: "範圍 0.05–0.1 mg/kg，不沖管。" },
   { q: "ETT epinephrine 無效，1 分鐘後 UVC 放好，下一步？", a: "立即給 IV epinephrine", opts: ["立即給 IV epinephrine", "等到滿 3 分鐘再給", "再給一次 ETT 劑量", "改給 sodium bicarbonate"], why: "AHA/AAP 2025：取得血管通路後立即給藥，不受給藥間隔限制。" },

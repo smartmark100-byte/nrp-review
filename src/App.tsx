@@ -19,6 +19,7 @@ import {
   Text,
   TextInput,
   useStoredState,
+  StorageWarning,
   isNumberArray,
   isNumberRecord,
   useTheme,
@@ -26,7 +27,7 @@ import {
   type CSSProperties,
 } from "./ui";
 import { NewTag, U, Bullets, Section, Option, shuffle, TWO_COL, type Node } from "./common";
-import { SPO2, ETT, DEPTH, MRSOPA, fmt, ettByWeight, ettByGa, depthByWeight, PRESETS } from "./clinical";
+import { SPO2, ETT, DEPTH, MRSOPA, fmt, ettByWeight, ettByGa, depthByWeight, doses, PRESETS } from "./clinical";
 import { QS, type Q } from "./bank";
 import { Learn } from "./learn";
 import { Duty } from "./duty";
@@ -377,7 +378,7 @@ const STEPS: Step[] = [
       "雙拇指環抱法，胸骨下 1/3（避開劍突），深度為胸廓前後徑 1/3，完全回彈。",
       "按壓者移到頭側，方便放置 UVC。60 秒後評估心跳。",
       <U old="2020 AHA 指引未列為獨立建議">每 2–5 分鐘於評估心跳時輪替按壓者</U>,
-      "HR ≥60 停止按壓，繼續換氣，並依 SpO₂ 下調 O₂。",
+      "HR ≥60 停止按壓，繼續換氣，並依 SpO₂ 目標調整 O₂。",
     ],
   },
   {
@@ -596,13 +597,14 @@ function Calculator() {
   const g = Number(gStr);
   const wRaw = Number(wStr);
   const w = Math.floor(wRaw);
-  const okG = gStr.trim() !== "" && g >= 300 && g <= 6000;
+  const okG = gStr.trim() !== "" && Number.isInteger(g) && g >= 300 && g <= 6000;
   const okW = wStr.trim() !== "" && w >= 22 && w <= 43;
   const kg = g / 1000;
   const ntl = Number(ntlStr);
   const ntlOk = ntl >= 3 && ntl <= 12;
   const ntlBad = ntlStr.trim() !== "" && !ntlOk;
-  const epiIv = Number((kg * 0.2).toFixed(2));
+  const d = doses(g);
+  const { epiIv } = d;
 
   const field: CSSProperties = { width: 140 };
 
@@ -647,15 +649,15 @@ function Calculator() {
 
       {!okG || !okW ? (
         <Callout tone="warning" title="請確認輸入">
-          體重請輸入 300–6,000 g，週數請輸入 22–43 週。例如 3.2 kg 請輸入 3200。
+          體重請輸入整數 300–6,000 g，週數請輸入 22–43 週。例如 3.2 kg 請輸入 3200。
         </Callout>
       ) : (
         <>
           <div style={{ background: t.fill.tertiary, borderRadius: 8, padding: 16 }}>
             <Grid columns="repeat(auto-fit, minmax(150px, 1fr))" gap={16}>
               <Stat value={`${epiIv} mL`} label="Epinephrine IV/IO" tone="info" />
-              <Stat value={`${fmt(kg * 1)} mL`} label="Epinephrine ETT" />
-              <Stat value={`${fmt(kg * 10, 1)} mL`} label="體積擴充" />
+              <Stat value={`${d.epiEt} mL`} label="Epinephrine ETT" />
+              <Stat value={`${d.vol} mL`} label="體積擴充" />
               <Stat value={ettByWeight(g).size.split("（")[0]} label="ETT 內徑（依體重）" />
             </Grid>
           </div>
@@ -665,18 +667,19 @@ function Calculator() {
               <Table
                 headers={["項目", "計算結果"]}
                 rows={[
-                  ["Epinephrine IV/IO 0.02 mg/kg", `${fmt(kg * 0.02, 3)} mg = ${epiIv} mL`],
-                  ["IV/IO 可接受範圍", `${fmt(kg * 0.1)}–${fmt(kg * 0.3)} mL`],
-                  ["後續可考慮 0.03 mg/kg", `${fmt(kg * 0.3)} mL`],
+                  ["Epinephrine IV/IO 0.02 mg/kg", `${d.epiIvMg} mg = ${epiIv} mL`],
+                  ["IV/IO 可接受範圍", `${d.epiIvMin}–${d.epiIvMax} mL`],
+                  ["後續可考慮 0.03 mg/kg", `${d.epiIvMax} mL`],
                   ["沖管 NS", "3 mL（不論體重）"],
-                  ["Epinephrine ETT 0.1 mg/kg", `${fmt(kg * 0.1, 3)} mg = ${fmt(kg)} mL`],
-                  ["ETT 可接受範圍", `${fmt(kg * 0.5)}–${fmt(kg)} mL`],
-                  ["體積擴充 10 mL/kg", `${fmt(kg * 10, 1)} mL，5–10 分鐘`],
-                  ["AHA/AAP 2025 參考範圍 10–20 mL/kg", `${fmt(kg * 10, 1)}–${fmt(kg * 20, 1)} mL`],
+                  ["Epinephrine ETT 0.1 mg/kg", `${d.epiEtMg} mg = ${d.epiEt} mL`],
+                  ["ETT 可接受範圍", `${d.epiEtMin}–${d.epiEt} mL`],
+                  ["體積擴充 10 mL/kg", `${d.vol} mL，5–10 分鐘`],
+                  ["AHA/AAP 2025 參考範圍 10–20 mL/kg", `${d.vol}–${d.volMax} mL`],
                 ]}
               />
               <Text size="small" tone="tertiary">
-                Epinephrine 濃度 0.1 mg/mL。IV/IO 用 1 mL 空針{epiIv > 1 ? "（此劑量超過 1 mL，請依院內方式準備）" : ""}；ETT 用 3–5 mL 空針並標示 ET ONLY。
+                Epinephrine 濃度 0.1 mg/mL。顯示精算值，實際量取精度請依院內規範。ETT 標示 ET ONLY。
+                {d.capacity || "IV/IO 用 1 mL 空針，ETT 用 3–5 mL 空針。"}
               </Text>
             </Section>
 
@@ -843,7 +846,7 @@ function Cards({ pool }: { pool: PQ[] }) {
       <Row gap={8} align="center" wrap>
         <Text size="small" tone="secondary">已記住 {knownCount} / {pool.length}</Text>
         <Pill size="sm" active={hideKnown} onClick={() => { setHideKnown(!hideKnown); setN(0); setFlip(false); }}>隱藏已記住</Pill>
-        {knownCount ? <Pill size="sm" onClick={() => { setKnown([]); setN(0); setFlip(false); }}>重設進度</Pill> : null}
+        {knownCount ? <Pill size="sm" onClick={() => { if (confirm("清除目前題組的記憶進度？")) { setKnown(known.filter((id) => !pool.some((q) => q.i === id))); setN(0); setFlip(false); } }}>重設目前題組</Pill> : null}
       </Row>
       {c ? (
         <>
@@ -933,7 +936,7 @@ const CASES: Case[] = [
     steps: [
       { text: "面罩換氣胸部起伏不佳，下一步？", opts: ["立即胸外按壓", "矯正換氣並建立替代氣道", "先給 epinephrine"], a: 1, why: "按壓前必須先有使胸部起伏的有效換氣 30 秒。" },
       { text: "插管後有效換氣 30 秒，HR 仍 40。", opts: ["100% O₂，3:1 胸外按壓，建立 UVC", "維持 21% O₂ 繼續換氣", "只給 epinephrine 不按壓"], a: 0, why: "HR <60 且已有效換氣 30 秒，開始按壓並使用 100% O₂。" },
-      { text: "按壓 60 秒後 HR 仍 40，UVC 已放好。Epinephrine？", opts: ["0.5 mL（0.1 mg/mL）IV，3 mL NS 沖管", "0.25 mL（0.1 mg/mL）IV", "2.5 mL（0.1 mg/mL）IV"], a: 0, why: "0.2 mL/kg × 2.5 kg = 0.5 mL。" },
+      { text: "按壓 60 秒後 HR 仍 40，UVC 已放好。依 0.02 mg/kg、0.1 mg/mL 計算起始 IV 劑量？", opts: ["0.5 mL（0.1 mg/mL）IV，3 mL NS 沖管", "0.25 mL（0.1 mg/mL）IV", "2.5 mL（0.1 mg/mL）IV"], a: 0, why: "0.2 mL/kg × 2.5 kg = 0.5 mL。" },
       { text: "仍蒼白、脈搏弱、HR 50。", opts: ["NS 或 O 型 Rh 陰性血 25 mL，5–10 分鐘", "NS 100 mL 快速推注", "給 naloxone"], a: 0, why: "有失血病史與低血容積表現，給 10 mL/kg。" },
     ],
   },
@@ -1080,6 +1083,7 @@ export default function NrpReview() {
           <H1>NRP 新生兒急救複習</H1>
           <Text tone="secondary">依據 AHA/AAP 2025 指引與 NRP 第 9 版，對照台灣新生兒科醫學會 2026 年教材</Text>
         </Stack>
+        <StorageWarning />
         <nav className="tabs" aria-label="主選單">
           {TABS.map(([k, l]) => (
             <Pill key={k} active={tab === k} onClick={() => setTab(k)}>{l}</Pill>
@@ -1089,7 +1093,7 @@ export default function NrpReview() {
           <div style={{ borderLeft: `3px solid ${t.accent.primary}`, padding: "6px 12px" }}>
             <Text size="small">
               <Text as="span" size="small" weight="semibold">第 9 版速記：</Text>
-              延遲夾臍 ≥60 秒；換氣 30–60 次/分；PIP 25；&lt;32 週 FiO₂ ≥30%；SpO₂ 表從 2 分鐘起；≤1,200 g 用 2.5 ETT；深度對齊上牙齦。{" "}
+              不需立即急救者延遲夾臍 ≥60 秒；換氣 30–60 次/分；PIP 25；&lt;32 週 FiO₂ ≥30%；SpO₂ 表從 2 分鐘起；≤1,200 g 用 2.5 ETT；深度對齊上牙齦。{" "}
               <button type="button" className="linklike" onClick={() => setTab("updates")}>查看全部更新</button>
             </Text>
           </div>

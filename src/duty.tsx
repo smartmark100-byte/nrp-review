@@ -4,18 +4,21 @@ import { Button, Callout, Card, CardBody, CardHeader, H2, H3, Pill, Row, Stack, 
 
 type Stage = "birth" | "init" | "vent" | "fix" | "eff" | "airway" | "cpr" | "support" | "post";
 type Ev = { t: number; label: string };
-type Session = { start: number; stage: Stage; since: number; log: Ev[]; epi: number[]; paused?: number };
+type Dose = { t: number; route: "IV/IO" | "ETT"; grams: number; ml: number; concentration: 0.1 };
+type Session = { grams?: number; weeks?: number; doses?: Dose[]; start: number; stage: Stage; since: number; log: Ev[]; paused?: number };
 
 const STAGES: Stage[] = ["birth", "init", "vent", "fix", "eff", "airway", "cpr", "support", "post"];
 const isSession = (v: unknown) => {
   if (v === null) return true;
   const s = v as Session;
-  return !!s && typeof s.start === "number" && typeof s.since === "number" && STAGES.includes(s.stage) &&
+  return !!s && (s.doses === undefined || (Array.isArray(s.doses) && s.doses.every((d) =>
+    d && ["IV/IO", "ETT"].includes(d.route) && d.concentration === 0.1 && [d.t, d.grams, d.ml].every(Number.isFinite)))) &&
+    typeof s.start === "number" && typeof s.since === "number" && STAGES.includes(s.stage) &&
     Array.isArray(s.log) && s.log.every((e) => e && typeof e.t === "number" && typeof e.label === "string") &&
-    Array.isArray(s.epi) && s.epi.every((e) => typeof e === "number") && (s.paused === undefined || typeof s.paused === "number");
+    (s.paused === undefined || typeof s.paused === "number");
 };
 
-type Choice = [string, Stage];
+type Choice = [string, Stage, boolean?];
 type Guide = { title: string; timer?: [number, number, string]; items: string[]; ask: string; next: Choice[] };
 
 function guide(st: Stage, p: Patient): Guide {
@@ -32,7 +35,7 @@ function guide(st: Stage, p: Patient): Guide {
     case "vent":
       return { title: "開始正壓換氣", timer: [15, 30, "15–30 秒內評估 HR 與胸部起伏"],
         items: [vent, "右手 SpO₂，考慮 ECG", p.w >= 34 ? "可用面罩或喉罩" : "使用面罩"],
-        ask: "反應如何？", next: [["HR 上升或胸部有起伏", "eff"], ["HR 未升且胸部無起伏", "fix"]] };
+        ask: "反應如何？", next: [["從第一口即有效：沿用換氣起點", "eff", true], ["現在才確認有效：從現在計時", "eff"], ["HR 未升且胸部無起伏", "fix"]] };
     case "fix":
       return { title: "換氣矯正 MR SOPA", items: [...MRSOPA.map(([k, n, d]) => `${k} ${n}：${d}`), "接上 ECG"],
         ask: "胸部是否起伏？", next: [["胸部開始起伏", "eff"], ["需要替代氣道", "airway"]] };
@@ -41,51 +44,65 @@ function guide(st: Stage, p: Patient): Guide {
         ask: "氣道建立後", next: [["開始有效換氣", "eff"]] };
     case "eff":
       return { title: "有效換氣 30 秒", timer: [30, 30, "30 秒後評估 HR"], items: ["確認每次換氣胸部都有起伏", "依 SpO₂ 調整 FiO₂"],
-        ask: "30 秒後 HR？", next: [["HR ≥100", "post"], ["HR 60–99：檢查換氣並考慮替代氣道", "airway"], ["HR 60–99 且已有替代氣道：繼續換氣", "eff"], ["HR <60", "cpr"]] };
+        ask: "30 秒後 HR？", next: [["HR ≥100，有效自主呼吸且穩定", "post"], ["HR ≥100，仍無呼吸或喘息樣呼吸：持續有效換氣", "eff"], ["HR ≥100，自主呼吸費力或持續發紺", "support"], ["HR 60–99：檢查換氣並考慮替代氣道", "airway"], ["HR 60–99 且已有替代氣道：繼續換氣", "eff"], ["HR <60", "cpr"]] };
     case "cpr":
       return { title: "胸外按壓", timer: [60, 60, "每 60 秒評估 HR"],
         items: [`替代氣道：${ett}`, "FiO₂ 100%，ECG 監測", "3:1，雙拇指環抱，胸骨下 1/3，深度 1/3 前後徑", "建立 UVC 或 IO", "每 2–5 分鐘輪替按壓者"],
-        ask: "評估 HR", next: [["HR ≥60：停止按壓", "eff"]] };
+        ask: "評估 HR", next: [["HR ≥60：停止按壓，持續換氣並依目標調氧", "eff"], ["HR <60：記錄評估，繼續按壓及有效換氣", "cpr"]] };
     case "support":
       return { title: "呼吸支持", items: ["右手 SpO₂", "必要時給氧並依目標調整", "考慮 CPAP 5 cm H₂O"],
-        ask: "後續？", next: [["穩定", "post"], ["Apnea 或 HR <100", "vent"]] };
+        ask: "後續？", next: [["穩定", "post"], ["Apnea、gasping 或 HR <100", "vent"]] };
     case "post":
       return { title: "穩定後照護", items: ["體溫 36.5–37.5 °C", "長時間換氣或進階急救後監測血糖", ...(p.w >= 36 ? ["中重度 HIE 評估低溫治療"] : []), "與家屬溝通並團隊匯報"],
-        ask: "若再次惡化", next: [["Apnea 或 HR <100", "vent"]] };
+        ask: "若再次惡化", next: [["Apnea、gasping 或 HR <100", "vent"]] };
   }
 }
 
-function Guided({ p }: { p: Patient }) {
-  const [ss, setSs] = useStoredState<Session | null>("duty.session", null, isSession);
+function Guided({ p, ss, setSs }: { p: Patient; ss: Session | null; setSs: (s: Session | null) => void }) {
   const now = useNow(!!ss && ss.paused === undefined);
   if (!ss) {
     return (
       <Stack gap={10}>
-        <Text tone="secondary">出生時按下開始，系統會依時間與你的判斷提示下一步。</Text>
-        <Button variant="primary" onClick={() => { const t = Date.now(); setSs({ start: t, stage: "birth", since: t, log: [{ t, label: "出生" }], epi: [] }); }}>
-          開始計時（出生）
-        </Button>
+        <Text tone="secondary">限模擬練習。開始後鎖定週數與體重，更換個案請另開場次。</Text>
+        <Button variant="primary" onClick={() => {
+          if (!confirm(`確認本次模擬為 ${p.w} 週、${p.g} g？`)) return;
+          const t = Date.now();
+          setSs({ start: t, stage: "birth", grams: p.g, weeks: p.w, doses: [], since: t,
+            log: [{ t, label: `出生（${p.w} 週、${p.g} g）` }] });
+        }}>確認個案並開始計時（出生）</Button>
       </Stack>
     );
   }
-  const t = ss.paused ?? now;
+  const t = ss.paused ?? Math.max(now, ss.since);
   const total = (t - ss.start) / 1000;
   const inStage = (t - ss.since) / 1000;
   const g = guide(ss.stage, p);
-  const move = (label: string, to: Stage) => {
+  const move = (label: string, to: Stage, keepStart = false) => {
     if (ss.paused !== undefined) return;
     const n = Date.now();
-    setSs({ ...ss, stage: to, since: n, log: [...ss.log, { t: n, label }] });
+    const since = keepStart ? ss.since : n;
+    setSs({ ...ss, stage: to, since, log: [...ss.log, { t: n, label }] });
   };
-  const lastEpi = ss.epi[ss.epi.length - 1];
-  const sinceEpi = lastEpi ? (t - lastEpi) / 1000 : 0;
+  const doses = ss.doses ?? [];
+  const iv = doses.filter((d) => d.route === "IV/IO");
+  const last = doses[doses.length - 1];
+  const elapsed = last ? Math.max(0, (t - last.t) / 1000) : 0;
+  const recordDose = (route: Dose["route"]) => {
+    const ml = route === "IV/IO" ? p.epiIv : p.epiEt;
+    const label = `Epinephrine ${route} ${ml} mL（0.1 mg/mL，${p.g} g）`;
+    if (!confirm(`確認已給予 ${label}？`)) return;
+    const t = Date.now();
+    setSs({ ...ss, doses: [...doses, { t, route, grams: p.g, ml, concentration: 0.1 }],
+      log: [...ss.log, { t, label }] });
+  };
   let due = false;
   let timerText = "";
   if (g.timer) {
     const [a, b, label] = g.timer;
-    const el = ss.stage === "cpr" ? inStage % 60 : inStage;
-    due = ss.stage === "cpr" ? inStage >= 60 && el < 10 : inStage >= a;
-    timerText = `${label}：${ss.stage === "cpr" ? `${Math.ceil(60 - el)} 秒後評估` : inStage < a ? `還有 ${Math.ceil(a - inStage)} 秒` : inStage <= b && b > a ? "現在評估" : "時間到"}`;
+    due = inStage >= a;
+    timerText = ss.stage === "cpr"
+      ? due ? "現在評估 HR，請記錄結果" : `距評估 HR 還有 ${Math.ceil(a - inStage)} 秒`
+      : `${label}：${!due ? `還有 ${Math.ceil(a - inStage)} 秒` : ss.stage === "birth" ? "時間到" : inStage <= b ? "現在評估" : "已到評估時間"}`;
   }
   return (
     <Stack gap={12}>
@@ -106,27 +123,37 @@ function Guided({ p }: { p: Patient }) {
         <CardHeader trailing={<Text size="small" tone="tertiary">{clock(inStage)}</Text>}>{g.title}</CardHeader>
         <CardBody>
           <Stack gap={12}>
-            {g.timer ? <div className={`timer${due ? " due" : ""}`} role="timer">{timerText}</div> : null}
+            {g.timer ? <div className={`timer${due ? " due" : ""}`} role={due ? "alert" : "timer"}>{timerText}</div> : null}
             <Bullets items={g.items} />
             {ss.stage === "cpr" && ss.paused === undefined ? (
               <div className="epi">
-                <Text weight="semibold">Epinephrine IV/IO {p.epiIv} mL + 3 mL NS</Text>
-                <Text size="small" tone="secondary">
-                  {lastEpi ? `已給 ${ss.epi.length} 次，距上次 ${clock(sinceEpi)}。${sinceEpi >= 180 ? "若 HR 仍 <60 可再給。" : `最早 ${clock(180 - sinceEpi)} 後可再給。`}` : `按壓 60 秒後 HR 仍 <60 時給藥。無通路時 ETT ${p.epiEt} mL。`}
-                </Text>
+                <Text weight="semibold">Epinephrine 0.1 mg/mL｜IV/IO {p.epiIv} mL，另以 3 mL NS 沖管</Text>
+                <Text>僅在建立通路期間可考慮 ETT {p.epiEt} mL，不沖管。精算值，量取請依院內規範。{p.capacity}</Text>
+                <Text>已記錄 IV/IO {iv.length} 次、ETT {doses.length - iv.length} 次。</Text>
+                {last ? (
+                  <Callout tone="warning">
+                    {iv.length > 0 && last.route === "ETT" && <div>已有血管內給藥紀錄，請先核對通路和上次 IV/IO 時間（距今 {clock((t - iv[iv.length - 1].t) / 1000)}）。</div>}
+                    上次 {last.route} 距今 {clock(elapsed)}。
+                    {last.route === "ETT"
+                      ? iv.length ? "請依院內流程覆核後續給藥。" : "若 ETT 後反應不足，取得通路即給血管內劑量，不必等滿 3 分鐘。"
+                      : elapsed < 180 ? `若 HR 仍 <60，每 3–5 分鐘可重複，距 3 分鐘尚有 ${Math.ceil(180 - elapsed)} 秒。`
+                      : elapsed <= 300 ? "已達 3–5 分鐘，若 HR 仍 <60 可重複。"
+                      : "已超過 5 分鐘，請立即核對 HR 和給藥紀錄。"}
+                  </Callout>
+                ) : <Text>按壓合併有效換氣滿 60 秒且 HR 仍 &lt;60 時給藥。</Text>}
                 <Row gap={8} wrap>
-                  <Button onClick={() => { const n = Date.now(); setSs({ ...ss, epi: [...ss.epi, n], log: [...ss.log, { t: n, label: `Epinephrine IV/IO ${p.epiIv} mL` }] }); }}>記錄已給 IV/IO</Button>
-                  <Button onClick={() => { const n = Date.now(); setSs({ ...ss, log: [...ss.log, { t: n, label: `Epinephrine ETT ${p.epiEt} mL` }] }); }}>記錄 ETT 給藥</Button>
+                  <Button onClick={() => recordDose("IV/IO")}>記錄已給 IV/IO</Button>
+                  <Button onClick={() => recordDose("ETT")}>記錄 ETT 給藥</Button>
                   <Button onClick={() => { const n = Date.now(); setSs({ ...ss, log: [...ss.log, { t: n, label: `體積擴充 ${p.vol} mL` }] }); }}>記錄輸液 {p.vol} mL</Button>
                 </Row>
-                {lastEpi ? <Text size="small" tone="secondary">HR 仍 &lt;60：考慮低血容積（{p.vol} mL，5–10 分鐘）或氣胸。</Text> : null}
+                {last ? <Text size="small" tone="secondary">HR 仍 &lt;60：考慮低血容積（{p.vol} mL，5–10 分鐘）或氣胸。</Text> : null}
               </div>
             ) : null}
             {ss.paused === undefined ? (
               <>
                 <H3>{g.ask}</H3>
                 <div className="choices">
-                  {g.next.map(([l, to]) => <Button key={l} variant="primary" onClick={() => move(l, to)}>{l}</Button>)}
+                  {g.next.map(([l, to, keepStart]) => ss.stage === "cpr" && to === "cpr" && !due ? null : <Button key={l} variant="primary" onClick={() => move(l, to, keepStart)}>{l}</Button>)}
                 </div>
               </>
             ) : <Text tone="secondary">計時已停止。</Text>}
@@ -136,7 +163,7 @@ function Guided({ p }: { p: Patient }) {
       <Row gap={6} wrap>
         <Text size="small" tone="tertiary">直接跳到：</Text>
         {(["vent", "fix", "airway", "cpr", "post"] as Stage[]).map((x) => (
-          <Pill key={x} size="sm" active={ss.stage === x} onClick={() => move(`跳到${guide(x, p).title}`, x)}>{guide(x, p).title}</Pill>
+          <Pill key={x} size="sm" active={ss.stage === x} onClick={() => ss.stage !== x && move(`跳到${guide(x, p).title}`, x)}>{guide(x, p).title}</Pill>
         ))}
       </Row>
       <details className="collapsible">
@@ -236,21 +263,37 @@ function Doses({ p }: { p: Patient }) {
 }
 
 export function Duty() {
-  const [g, setG] = useStoredState("calc.grams", "3000");
-  const [w, setW] = useStoredState("calc.weeks", "39");
+  const [ss, setSs] = useStoredState<Session | null>("duty.session", null, isSession);
+  const [g, setG] = useState("");
+  const [w, setW] = useState("");
   const [view, setView] = useStoredState("duty.view", "guide", (v) => v === "guide" || v === "find" || v === "dose");
-  const [edit, setEdit] = useState(false);
-  const p = patient(g, w);
+  const [edit, setEdit] = useState(true);
+  const [correcting, setCorrecting] = useState(false);
+  const draft = patient(g, w);
+  const p = ss ? patient(String(ss.grams), String(ss.weeks)) : draft;
+  const reset = () => { setCorrecting(false); setG(""); setW(""); setSs(null); setView("guide"); setEdit(true); };
+  if (ss && (!p || !ss.doses)) return (
+    <Stack>
+      <Callout tone="warning">舊場次缺少已確認的個案或給藥資料，僅供查閱。請先保留所需紀錄再開新場次。</Callout>
+      <Table headers={["時間", "事件"]} rows={ss.log.map((e) => [clock((e.t - ss.start) / 1000), e.label])} />
+      <Button onClick={() => { if (confirm("清除舊場次及紀錄？")) reset(); }}>清除舊場次</Button>
+    </Stack>
+  );
   return (
     <div className="duty">
       <Stack gap={14}>
         <H2>值班快速模式</H2>
         <div className="patient">
-          {p && !edit ? (
+          {p && (ss || !edit) ? (
             <Row gap={8} wrap>
               <Text weight="semibold">{p.w} 週・{p.g} g</Text>
-              <Text size="small" tone="secondary">Epi IV {p.epiIv} mL・ETT {p.ett.split("（")[0]}／{p.depth} cm・FiO₂ {p.fio2}</Text>
-              <Button onClick={() => setEdit(true)}>修改</Button>
+              <Text size="small" tone="secondary">Epi IV（0.1 mg/mL）{p.epiIv} mL・ETT {p.ett.split("（")[0]}／{p.depth} cm・FiO₂ {p.fio2}</Text>
+              {!ss ? <Button onClick={() => setEdit(true)}>修改</Button> : <>
+                <Text>場次已鎖定</Text>
+                {ss.paused === undefined && !correcting && <Button onClick={() => {
+                  setG(String(p.g)); setW(String(p.w)); setCorrecting(true);
+                }}>更正本次資料</Button>}
+              </>}
             </Row>
           ) : (
             <Stack gap={10}>
@@ -259,18 +302,37 @@ export function Duty() {
                 <label className="fld">體重（g）<TextInput type="number" label="值班體重" value={g} onChange={setG} style={{ width: 130 }} /></label>
               </Row>
               <Row gap={6} wrap>{PRESETS.map((x) => <Pill key={x.label} size="sm" onClick={() => { setG(x.g); setW(x.w); }}>{x.label}</Pill>)}</Row>
-              {p ? <Row><Button variant="primary" onClick={() => setEdit(false)}>完成</Button></Row> : <Callout tone="warning">請輸入 22–43 週與 300–6,000 g。</Callout>}
+              {p ? <Row><Button variant="primary" onClick={() => setEdit(false)}>完成</Button></Row> : <Callout tone="warning">請輸入 22–43 週與整數 300–6,000 g。</Callout>}
             </Stack>
           )}
         </div>
-        {p ? (
+        {ss && p && correcting && (
+          <Stack>
+            <Text>只更正同一個案。確認前仍沿用原資料，過去的給藥紀錄會保留。</Text>
+            <Row gap={8} wrap>
+              <label>週數<TextInput type="number" label="更正週數" value={w} onChange={setW} /></label>
+              <label>體重（g）<TextInput type="number" label="更正體重" value={g} onChange={setG} /></label>
+            </Row>
+            <Row gap={8} wrap>
+              {draft ? <Button onClick={() => {
+                const label = `更正個案：${p.w} 週 ${p.g} g → ${draft.w} 週 ${draft.g} g`;
+                if (!confirm(label + "，確認重新計算？")) return;
+                setSs({ ...ss, grams: draft.g, weeks: draft.w, log: [...ss.log, { t: Date.now(), label }] });
+                setCorrecting(false);
+              }}>確認更正</Button> : <Text>請輸入 22–43 週及整數 300–6,000 g。</Text>}
+              <Button onClick={() => setCorrecting(false)}>取消</Button>
+            </Row>
+          </Stack>
+        )}
+        {p && (ss || !edit) ? (
           <>
+            <Text size="small">限模擬練習。劑量為精算值，量取精度請依院內規範。{p.capacity}</Text>
             <div className="seg">
               {[["guide", "流程引導"], ["find", "問題查詢"], ["dose", "劑量裝備"]].map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>
               ))}
             </div>
-            {view === "guide" ? <Guided p={p} /> : view === "find" ? <Lookup p={p} /> : <Doses p={p} />}
+            {view === "guide" ? <Guided p={p} ss={ss} setSs={(v) => { if (!v) reset(); else { if (v.paused !== undefined) setCorrecting(false); setSs(v); } }} /> : view === "find" ? <Lookup p={p} /> : <Doses p={p} />}
           </>
         ) : null}
       </Stack>

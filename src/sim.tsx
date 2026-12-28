@@ -19,9 +19,9 @@ const SCENARIOS: Scenario[] = [
       s(50, 50, "換氣 20 秒，HR 未上升且胸部無起伏。", "執行 MR SOPA 並接 ECG", ["開始胸外按壓", "調高 FiO₂", "給 epinephrine"], "15–30 秒內無反應且無胸部起伏，先矯正換氣。"),
       s(80, 50, "矯正後仍無起伏，決定插管。ETT 選擇？", "3.5 mm，上牙齦 8.5 cm", ["3.0 mm，嘴唇 9 cm", "3.5 mm，嘴唇 10 cm", "2.5 mm，上牙齦 7 cm"], ">2,200 g 用 3.5 mm；38–40 週 8.5 cm。"),
       s(110, 50, "插管後胸部起伏，有效換氣 30 秒，HR 仍 50。", "100% O₂，3:1 胸外按壓，建立 UVC", ["維持 21% O₂ 繼續換氣", "只給 epinephrine", "15:2 按壓"], "有效換氣 30 秒後 HR <60 開始按壓。"),
-      s(170, 50, "按壓 60 秒後 HR 仍 50，UVC 已放好。", "Epinephrine 0.6 mL IV，3 mL NS 沖管", ["Epinephrine 0.3 mL IV", "Epinephrine 3 mL IV", "停止按壓觀察"], "0.2 mL/kg × 3 kg = 0.6 mL。"),
+      s(170, 50, "按壓 60 秒後 HR 仍 50，UVC 已放好。依 0.02 mg/kg、0.1 mg/mL 計算起始 IV 劑量。", "Epinephrine 0.6 mL IV，3 mL NS 沖管", ["Epinephrine 0.3 mL IV", "Epinephrine 3 mL IV", "停止按壓觀察"], "0.2 mL/kg × 3 kg = 0.6 mL。"),
       s(260, 50, "仍蒼白、脈搏弱、HR 50。", "NS 或 O 型 Rh 陰性血 30 mL，5–10 分鐘", ["NS 100 mL 快速推注", "給 naloxone", "給 sodium bicarbonate"], "懷疑低血容積給 10 mL/kg。"),
-      s(420, 90, "HR 回升到 90。", "停止按壓，繼續換氣，依 SpO₂ 下調 O₂", ["繼續按壓", "立即拔管", "再給一次 epinephrine"], "HR ≥60 停止按壓。", 70),
+      s(420, 90, "HR 回升到 90。", "停止按壓，繼續換氣，確認血氧訊號與換氣效果，依目標調整 FiO₂", ["繼續按壓", "立即拔管", "再給一次 epinephrine"], "HR ≥60 停止按壓。此時 SpO₂ 70% 偏低，應確認訊號和換氣效果，依目標調整氧氣。", 70),
       s(600, 130, "HR 130，開始自主呼吸。後續照護？", "監測血糖與體溫，評估 HIE", ["送回嬰兒室即可", "加熱到 38.5 °C", "不需追蹤"], "進階急救後需密切監測。", 90),
     ],
   },
@@ -75,8 +75,10 @@ function Run({ sc, timed, onExit, onScore }: { sc: Scenario; timed: boolean; onE
   const answer = (o: string) => {
     if (pick !== null) return;
     const st = sc.steps[n];
+    const sec = (Date.now() - start) / 1000;
+    if (timed && sec >= LIMIT) o = "逾時";
     setPick(o);
-    setLog((l) => [...l, { ok: o === st.a, sec: (Date.now() - start) / 1000, pick: o }]);
+    setLog((l) => [...l, { ok: o === st.a, sec, pick: o }]);
   };
 
   useEffect(() => {
@@ -119,7 +121,8 @@ function Run({ sc, timed, onExit, onScore }: { sc: Scenario; timed: boolean; onE
       <CardBody>
         <Stack gap={12}>
           <div className="vitals">
-            <div><span>情境時間</span><b>{clock(st.at + (pick === null ? el : log[n].sec))}</b></div>
+            <div><span>劇本時間</span><b>{clock(st.at)}</b></div>
+            <div><span>作答耗時</span><b>{clock(pick === null ? el : log[n].sec)}</b></div>
             <div><span>HR</span><b className={st.hr < 60 ? "bad" : st.hr < 100 ? "warn" : "ok"}>{st.hr}</b></div>
             {st.spo2 !== undefined ? <div><span>SpO₂</span><b>{st.spo2}%</b></div> : null}
             {timed ? <div><span>決策倒數</span><b className={remain < 6 ? "bad" : ""}>{pick === null ? Math.ceil(remain) : "–"}</b></div> : null}

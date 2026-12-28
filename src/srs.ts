@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { getSaved, saveValue } from "./storage";
 import { QS } from "./bank";
 
 export type Item = { box: number; due: number; miss: number };
@@ -12,7 +13,7 @@ export const MASTERED = GAPS.length;
 
 function load(): Store {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const raw = JSON.parse(getSaved(KEY) ?? "{}");
     const out: Store = {};
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
       for (const [k, v] of Object.entries(raw as Record<string, Item>)) {
@@ -30,11 +31,7 @@ let state = load();
 const subs = new Set<() => void>();
 function save(next: Store) {
   state = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    /* ignore */
-  }
+  saveValue(KEY, JSON.stringify(next));
   subs.forEach((f) => f());
 }
 

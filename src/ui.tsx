@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { getSaved, saveValue, storageStatus } from "./storage";
 import type { CSSProperties, ReactNode } from "react";
 
 export { useState };
@@ -28,6 +29,11 @@ export function useTheme() {
   return theme;
 }
 
+export function StorageWarning() {
+  const failed = useSyncExternalStore(storageStatus.subscribe, storageStatus.failed, storageStatus.failed);
+  return failed ? <div role="alert"><Callout tone="warning">瀏覽器儲存失敗。新變更暫存於本頁，重新整理或關閉可能遺失，重開時請核對舊紀錄。</Callout></div> : null;
+}
+
 const PREFIX = "nrp-review:";
 
 export const isNumberArray = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x));
@@ -37,7 +43,7 @@ export const isNumberRecord = (v: unknown) =>
 export function useStoredState<T>(key: string, initial: T, valid: (v: unknown) => boolean = (v) => typeof v === typeof initial) {
   const [value, setValue] = useState<T>(() => {
     try {
-      const raw = window.localStorage.getItem(PREFIX + key);
+      const raw = getSaved(PREFIX + key);
       if (raw === null) return initial;
       const parsed: unknown = JSON.parse(raw);
       return valid(parsed) ? (parsed as T) : initial;
@@ -46,11 +52,7 @@ export function useStoredState<T>(key: string, initial: T, valid: (v: unknown) =
     }
   });
   useEffect(() => {
-    try {
-      window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
-    } catch {
-      /* storage unavailable */
-    }
+    saveValue(PREFIX + key, JSON.stringify(value));
   }, [key, value]);
   return [value, setValue] as const;
 }

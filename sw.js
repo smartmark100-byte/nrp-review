@@ -1,23 +1,36 @@
-const CACHE = "nrp-review-v2";
-const FILES = ["./", "./index.html", "./assets/app.js", "./assets/app.css", "./manifest.webmanifest"];
+const scope = self.registration.scope;
+const prefix = "nrp-review:" + scope + ":";
+const CACHE = prefix + "v3";
+const FILES = ["./", "./index.html", "./assets/app.js", "./assets/app.css", "./manifest.webmanifest"]
+  .map((file) => new URL(file, scope).href);
+
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys
+    .filter((key) => key.startsWith(prefix) && key !== CACHE)
+    .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html"))),
-  );
+  url.search = "";
+  if (e.request.method !== "GET" || !FILES.includes(url.href)) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(e.request);
+      if (response.ok && !response.redirected) {
+        await cache.put(url.href, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch {
+      const saved = await cache.match(url.href);
+      if (saved) return saved;
+      if (e.request.mode === "navigate") {
+        return (await cache.match(FILES[1])) || Response.error();
+      }
+      return Response.error();
+    }
+  })());
 });
