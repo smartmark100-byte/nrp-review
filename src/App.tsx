@@ -19,6 +19,8 @@ import {
   Text,
   TextInput,
   useStoredState,
+  isNumberArray,
+  isNumberRecord,
   useTheme,
   useState,
   type CSSProperties,
@@ -112,8 +114,8 @@ const CHANGES: Change[] = [
     topic: "臍帶擠壓（intact cord milking）",
     group: "出生與臍帶",
     old: "<28 週不建議（IVH 風險）",
-    now: "35–42 週刺激後仍無活力：可作為提早夾臍的替代；28–34 週無活力者證據不足，不建議常規使用；<28 週不建議",
-    note: "AHA/AAP 2025 另述：28+0 至 36+6 週、不需立即急救但無法延遲夾臍時，可考慮 intact cord milking。",
+    now: "【無活力】35–42 週刺激後仍無活力：可作為提早夾臍的替代；28–34 週證據不足，不建議常規使用。【所有 <28 週】不建議",
+    note: "【不需立即急救】AHA/AAP 2025：28+0 至 36+6 週且無法延遲夾臍時，可考慮 intact cord milking。",
   },
   {
     topic: "初始步驟",
@@ -331,7 +333,7 @@ function Updates() {
               "有效換氣 30 秒後 HR 仍 <60 才開始胸外按壓",
               "按壓與換氣 3:1，按壓時 100% O₂",
               "Epinephrine IV/IO 0.02 mg/kg，每 3–5 分鐘",
-              "體積擴充 10 mL/kg",
+              "體積擴充：NRP 10 mL/kg（AHA/AAP 指引列 10–20 mL/kg，與 2020 相同）",
               "2 分鐘以後的目標 SpO₂ 數值",
             ]}
           />
@@ -466,7 +468,7 @@ const STEPS: Step[] = [
     body: [
       "密切監測，及早測血糖並持續追蹤。",
       "體溫管理；意外低體溫（<36 °C）需回溫。",
-      ">36 週中重度 HIE：依院內規範評估低溫治療（33.5–34.5 °C，出生 6 小時內開始，持續 72 小時）。",
+      "≥36 週中重度 HIE：依院內規範評估低溫治療（33.5–34.5 °C，出生 6 小時內開始，持續 72 小時）。",
       "與家屬溝通並進行團隊匯報。",
     ],
   },
@@ -628,7 +630,7 @@ function Reference() {
           rows={[
             ["Epinephrine IV/IO", "0.02 mg/kg = 0.2 mL/kg（範圍 0.01–0.03 mg/kg）", "0.1 mg/mL，1 mL 空針，快速推注，3 mL NS 沖管，每 3–5 分鐘"],
             ["Epinephrine ETT", "0.1 mg/kg = 1 mL/kg（範圍 0.05–0.1 mg/kg）", "僅在建立血管通路期間；3–5 mL 空針並標示 ET ONLY；不沖管"],
-            ["體積擴充", "10 mL/kg", "0.9% NS 或 O 型 Rh 陰性紅血球，5–10 分鐘，可重複"],
+            ["體積擴充", "10 mL/kg（AHA/AAP 2025 列 10–20 mL/kg）", "0.9% NS 或 O 型 Rh 陰性紅血球，5–10 分鐘，可重複"],
             ["緊急 UVC", "單腔 3.5F 或 5F", "放入約 2–4 cm 至可回抽到血，避免過深"],
           ]}
         />
@@ -641,7 +643,7 @@ function Reference() {
         <Section title="氣管內管與抽吸管" tag>
           <Table headers={["體重", "週數", "ETT 內徑", "抽吸管"]} rows={ETT.map((e) => [e.w, e.ga, e.size, e.suction])} />
           <Text size="small" tone="tertiary">
-            舊版：&lt;1 kg 2.5；1–2 kg 3.0；&gt;2 kg 3.5。抽吸管尺寸依台灣新生兒科醫學會 2026.01 流程圖。
+            舊版：&lt;1 kg 2.5；1–2 kg 3.0；&gt;2 kg 3.5。體重切點依 AAP 精確分界（台灣 2026.01 流程圖簡寫為 0.8–1.2 與 1.2–2.2 kg）。抽吸管尺寸依台灣新生兒科醫學會 2026.01 流程圖。
           </Text>
         </Section>
         <Section title="經口氣管內管深度（tip-to-gum）" tag>
@@ -697,12 +699,15 @@ function ettByGa(w: number) {
   if (w <= 34) return ETT[2];
   return ETT[3];
 }
-function depthByWeight(g: number) {
+function depthByWeight(grams: number) {
+  const g = Math.floor(grams);
   const hit = DEPTH.find((d) => g >= d.wlo && g <= d.whi);
   if (hit) return `${hit.cm} cm`;
   if (g > 4200) return "超出表格（>4,200 g）";
   const idx = DEPTH.findIndex((d) => g < d.wlo);
-  return `${DEPTH[idx - 1].cm}–${DEPTH[idx].cm} cm（介於兩區間）`;
+  const lo = DEPTH[idx - 1].cm.split("–").pop();
+  const hi = DEPTH[idx].cm.split("–")[0];
+  return lo === hi ? `${lo} cm` : `${lo}–${hi} cm（介於兩區間）`;
 }
 
 const PRESETS = [
@@ -725,6 +730,9 @@ function Calculator() {
   const okW = wStr.trim() !== "" && w >= 22 && w <= 43;
   const kg = g / 1000;
   const ntl = Number(ntlStr);
+  const ntlOk = ntl >= 3 && ntl <= 12;
+  const ntlBad = ntlStr.trim() !== "" && !ntlOk;
+  const epiIv = Number((kg * 0.2).toFixed(2));
 
   const field: CSSProperties = { width: 140 };
 
@@ -745,6 +753,12 @@ function Calculator() {
           <TextInput label="NTL（cm）" type="number" value={ntlStr} onChange={setNtl} placeholder="鼻中膈至耳屏" style={field} />
         </Stack>
       </Row>
+      <Text size="small" tone="tertiary">
+        週數以完成週數計算，小數捨去（例：34+6 週填 34）。NTL 輸入檢查範圍為 3–12 cm。
+      </Text>
+      {ntlBad ? (
+        <Callout tone="warning">NTL 超出輸入檢查範圍 3–12 cm，未列入深度估算。請確認單位是公分。</Callout>
+      ) : null}
       <Row gap={6} wrap>
         {PRESETS.map((p) => (
           <Pill
@@ -769,7 +783,7 @@ function Calculator() {
         <>
           <div style={{ background: t.fill.tertiary, borderRadius: 8, padding: 16 }}>
             <Grid columns="repeat(auto-fit, minmax(150px, 1fr))" gap={16}>
-              <Stat value={`${fmt(kg * 0.2)} mL`} label="Epinephrine IV/IO" tone="info" />
+              <Stat value={`${epiIv} mL`} label="Epinephrine IV/IO" tone="info" />
               <Stat value={`${fmt(kg * 1)} mL`} label="Epinephrine ETT" />
               <Stat value={`${fmt(kg * 10, 1)} mL`} label="體積擴充" />
               <Stat value={ettByWeight(g).size.split("（")[0]} label="ETT 內徑（依體重）" />
@@ -781,17 +795,18 @@ function Calculator() {
               <Table
                 headers={["項目", "計算結果"]}
                 rows={[
-                  ["Epinephrine IV/IO 0.02 mg/kg", `${fmt(kg * 0.02, 3)} mg = ${fmt(kg * 0.2)} mL`],
+                  ["Epinephrine IV/IO 0.02 mg/kg", `${fmt(kg * 0.02, 3)} mg = ${epiIv} mL`],
                   ["IV/IO 可接受範圍", `${fmt(kg * 0.1)}–${fmt(kg * 0.3)} mL`],
                   ["後續可考慮 0.03 mg/kg", `${fmt(kg * 0.3)} mL`],
                   ["沖管 NS", "3 mL（不論體重）"],
                   ["Epinephrine ETT 0.1 mg/kg", `${fmt(kg * 0.1, 3)} mg = ${fmt(kg)} mL`],
                   ["ETT 可接受範圍", `${fmt(kg * 0.5)}–${fmt(kg)} mL`],
                   ["體積擴充 10 mL/kg", `${fmt(kg * 10, 1)} mL，5–10 分鐘`],
+                  ["AHA/AAP 2025 參考範圍 10–20 mL/kg", `${fmt(kg * 10, 1)}–${fmt(kg * 20, 1)} mL`],
                 ]}
               />
               <Text size="small" tone="tertiary">
-                Epinephrine 濃度 0.1 mg/mL。IV/IO 用 1 mL 空針{kg * 0.2 > 1 ? "（此劑量超過 1 mL，請依院內方式準備）" : ""}；ETT 用 3–5 mL 空針並標示 ET ONLY。
+                Epinephrine 濃度 0.1 mg/mL。IV/IO 用 1 mL 空針{epiIv > 1 ? "（此劑量超過 1 mL，請依院內方式準備）" : ""}；ETT 用 3–5 mL 空針並標示 ET ONLY。
               </Text>
             </Section>
 
@@ -806,7 +821,7 @@ function Calculator() {
                   [<span>ETT 內徑<NewTag /></span>, `依體重 ${ettByWeight(g).size}；依週數 ${ettByGa(w).size}`],
                   [
                     <span>ETT 深度（上牙齦）<NewTag /></span>,
-                    `依週數 ${DEPTH.find((d) => w >= d.lo && w <= d.hi)?.cm} cm；依體重 ${depthByWeight(g)}${ntl > 0 ? `；NTL+1 = ${fmt(ntl + 1, 1)} cm` : ""}`,
+                    `依週數 ${DEPTH.find((d) => w >= d.lo && w <= d.hi)?.cm} cm；依體重 ${depthByWeight(g)}${ntlOk ? `；NTL+1 = ${fmt(ntl + 1, 1)} cm` : ""}`,
                   ],
                   ["氣管內抽吸管", ettByWeight(g).suction],
                   ["喉鏡葉片", w >= 37 ? "No. 1" : g < 1000 || w < 28 ? "No. 0（可選 No. 00）" : "No. 0"],
@@ -869,7 +884,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 function Recall() {
-  const [mode, setMode] = useStoredState<"quiz" | "cards">("recall.mode", "quiz");
+  const [mode, setMode] = useStoredState<"quiz" | "cards">("recall.mode", "quiz", (v) => v === "quiz" || v === "cards");
   const [onlyUpd, setOnlyUpd] = useStoredState("recall.onlyUpd", false);
   const pool = QS.map((q, i) => ({ ...q, i })).filter((q) => !onlyUpd || q.upd);
   return (
@@ -918,7 +933,7 @@ function Quiz({ pool }: { pool: PQ[] }) {
   const [pick, setPick] = useState<string | null>(null);
   const [score, setScore] = useState(0);
   const [missed, setMissed] = useState<PQ[]>([]);
-  const [best, setBest] = useStoredState<Record<string, number>>("quiz.best", {});
+  const [best, setBest] = useStoredState<Record<string, number>>("quiz.best", {}, isNumberRecord);
 
   const restart = (list: PQ[]) => {
     const o = shuffle(list);
@@ -1002,7 +1017,7 @@ function Quiz({ pool }: { pool: PQ[] }) {
 
 function Cards({ pool }: { pool: PQ[] }) {
   const t = useTheme();
-  const [known, setKnown] = useStoredState<number[]>("cards.known", []);
+  const [known, setKnown] = useStoredState<number[]>("cards.known", [], isNumberArray);
   const [n, setN] = useState(0);
   const [flip, setFlip] = useState(false);
   const [hideKnown, setHideKnown] = useState(false);
@@ -1127,7 +1142,7 @@ const CASES: Case[] = [
     steps: [
       { text: "首要處置？", opts: ["常規插管抽吸胎便", "初始步驟，需要時 60 秒內開始 PPV", "先抽吸 2 分鐘"], a: 1, why: "不論羊水是否胎便染色，都不建議常規抽吸。" },
       { text: "換氣時懷疑氣道被胎便阻塞，胸部無起伏。", opts: ["可插管並抽吸氣管", "提高 FiO₂ 即可", "開始胸外按壓"], a: 0, why: "換氣時有氣管阻塞證據，插管並抽吸可能有幫助。" },
-      { text: "急救後新生兒意識低下、張力差，懷疑中重度 HIE。", opts: ["評估低溫治療並監測血糖", "立即加熱到 38 °C", "不需特別追蹤"], a: 0, why: ">36 週中重度 HIE 應依規範提供低溫治療，並及早監測血糖。" },
+      { text: "急救後新生兒意識低下、張力差，懷疑中重度 HIE。", opts: ["評估低溫治療並監測血糖", "立即加熱到 38 °C", "不需特別追蹤"], a: 0, why: "≥36 週中重度 HIE 應依規範提供低溫治療，並及早監測血糖。" },
     ],
   },
 ];

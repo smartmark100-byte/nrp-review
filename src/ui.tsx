@@ -30,11 +30,17 @@ export function useTheme() {
 
 const PREFIX = "nrp-review:";
 
-export function useStoredState<T>(key: string, initial: T) {
+export const isNumberArray = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x));
+export const isNumberRecord = (v: unknown) =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "number" && Number.isFinite(x));
+
+export function useStoredState<T>(key: string, initial: T, valid: (v: unknown) => boolean = (v) => typeof v === typeof initial) {
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = window.localStorage.getItem(PREFIX + key);
-      return raw === null ? initial : (JSON.parse(raw) as T);
+      if (raw === null) return initial;
+      const parsed: unknown = JSON.parse(raw);
+      return valid(parsed) ? (parsed as T) : initial;
     } catch {
       return initial;
     }
