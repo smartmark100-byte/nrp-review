@@ -31,6 +31,7 @@ import { SPO2, ETT, DEPTH, MRSOPA, fmt, ettByWeight, ettByGa, depthByWeight, dos
 import { QS, type Q } from "./bank";
 import { Learn } from "./learn";
 import { Duty } from "./duty";
+import { Flowchart } from "./flowchart";
 import { Sim } from "./sim";
 import { record } from "./srs";
 
@@ -1060,21 +1061,22 @@ function Sources() {
 /* ---------------- App ---------------- */
 
 const TABS = [
-  ["learn", "一日學習"],
   ["duty", "值班模式"],
-  ["sim", "模擬演練"],
-  ["updates", "最新更新"],
+  ["chart", "官方流程圖"],
   ["ref", "值班速查"],
   ["calc", "計算器"],
+  ["learn", "一日學習"],
+  ["sim", "模擬演練"],
   ["recall", "測驗與閃卡"],
   ["cases", "情境練習"],
+  ["updates", "最新更新"],
   ["sources", "來源"],
 ] as const;
 
 export default function NrpReview() {
   const t = useTheme();
-  const [stored, setStored] = useStoredState<string>("tab", "learn");
-  const tab = TABS.some(([k]) => k === stored) ? stored : "learn";
+  const [stored, setStored] = useStoredState<string>("tab", "duty");
+  const tab = TABS.some(([k]) => k === stored) ? stored : "duty";
   const setTab = (k: string) => { setStored(k); window.scrollTo(0, 0); };
   return (
     <main className="app" style={{ color: t.text.primary }}>
@@ -1100,6 +1102,7 @@ export default function NrpReview() {
         ) : null}
         {tab === "learn" ? <Learn go={setTab} /> : null}
         {tab === "duty" ? <Duty /> : null}
+        {tab === "chart" ? <Flowchart /> : null}
         {tab === "sim" ? <Sim /> : null}
         {tab === "updates" ? <Updates /> : null}
         {tab === "ref" ? <Reference /> : null}
