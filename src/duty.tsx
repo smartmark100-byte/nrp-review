@@ -1,5 +1,6 @@
 import { clock, MRSOPA, patient, PRESETS, spo2At, type Patient, type SrcKey } from "./clinical";
 import { Bullets, Cites, useNow } from "./common";
+import { Flowchart } from "./flowchart";
 import { Button, Callout, Card, CardBody, CardHeader, H2, H3, Pill, Row, Stack, Table, Text, TextInput, useState, useStoredState } from "./ui";
 
 type Stage = "birth" | "init" | "vent" | "fix" | "eff" | "airway" | "cpr" | "support" | "post";
@@ -266,7 +267,7 @@ export function Duty() {
   const [ss, setSs] = useStoredState<Session | null>("duty.session", null, isSession);
   const [g, setG] = useState("");
   const [w, setW] = useState("");
-  const [view, setView] = useStoredState("duty.view", "guide", (v) => v === "guide" || v === "find" || v === "dose");
+  const [view, setView] = useStoredState("duty.view", "guide", (v) => v === "guide" || v === "find" || v === "dose" || v === "chart");
   const [edit, setEdit] = useState(true);
   const [correcting, setCorrecting] = useState(false);
   const draft = patient(g, w);
@@ -284,7 +285,13 @@ export function Duty() {
       <Stack gap={14}>
         <H2>值班快速模式</H2>
         <div className="patient">
-          {p && (ss || !edit) ? (
+          {!(p && (ss || !edit)) ? (
+          <details className="collapsible">
+            <summary>官方流程圖（台灣新生兒科醫學會 2026.01）</summary>
+            <div className="collapsible-body"><Flowchart /></div>
+          </details>
+        ) : null}
+        {p && (ss || !edit) ? (
             <Row gap={8} wrap>
               <Text weight="semibold">{p.w} 週・{p.g} g</Text>
               <Text size="small" tone="secondary">Epi IV（0.1 mg/mL）{p.epiIv} mL・ETT {p.ett.split("（")[0]}／{p.depth} cm・FiO₂ {p.fio2}</Text>
@@ -328,11 +335,11 @@ export function Duty() {
           <>
             <Text size="small">限模擬練習。劑量為精算值，量取精度請依院內規範。{p.capacity}</Text>
             <div className="seg">
-              {[["guide", "流程引導"], ["find", "問題查詢"], ["dose", "劑量裝備"]].map(([k, l]) => (
+              {[["guide", "流程引導"], ["find", "問題查詢"], ["dose", "劑量裝備"], ["chart", "官方流程圖"]].map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>
               ))}
             </div>
-            {view === "guide" ? <Guided p={p} ss={ss} setSs={(v) => { if (!v) reset(); else { if (v.paused !== undefined) setCorrecting(false); setSs(v); } }} /> : view === "find" ? <Lookup p={p} /> : <Doses p={p} />}
+            {view === "guide" ? <Guided p={p} ss={ss} setSs={(v) => { if (!v) reset(); else { if (v.paused !== undefined) setCorrecting(false); setSs(v); } }} /> : view === "find" ? <Lookup p={p} /> : view === "chart" ? <Flowchart /> : <Doses p={p} />}
           </>
         ) : null}
       </Stack>

@@ -16,10 +16,10 @@ console.log("PASS dose limits and syringe capacity for 5701 weights");
 const server = http.createServer((req,res) => {
   const name = req.url.split("?")[0].slice(1) || "index.html";
   if (name === "empty") { res.writeHead(200,{"Content-Type":"text/html"}).end("<!doctype html>"); return; }
-  if (!["index.html","sw.js","assets/app.js","assets/app.css","manifest.webmanifest"].includes(name)) {
+  if (!["index.html","sw.js","assets/app.js","assets/app.css","manifest.webmanifest","assets/tsn-nrp-2026-01-1.jpg","assets/tsn-nrp-2026-01-2.jpg"].includes(name)) {
     res.writeHead(404).end(); return;
   }
-  res.setHeader("Content-Type", name.endsWith(".js") ? "application/javascript" :
+  res.setHeader("Content-Type", name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".js") ? "application/javascript" :
     name.endsWith(".css") ? "text/css" : name.endsWith(".html") ? "text/html; charset=utf-8" : "application/manifest+json");
   res.end(fs.readFileSync(name));
 });

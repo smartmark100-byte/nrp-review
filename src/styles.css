@@ -216,3 +216,15 @@ td .text.body { font-size: 14px; }
 @media (max-width: 600px) {
   .tabs .pill { font-size: 13px; padding: 6px 10px; }
 }
+
+.seg { grid-template-columns: repeat(4, 1fr); }
+.seg button { font-size: 14px; }
+.flow-open { display: block; width: 100%; padding: 0; border: 1px solid var(--stroke-2); border-radius: 8px; background: #fff; cursor: zoom-in; overflow: hidden; }
+.flow-open img { display: block; width: 100%; height: auto; }
+.flow-open span { display: block; padding: 8px; font-size: 13px; color: var(--text-2); background: var(--fill); }
+.flow-full { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg); }
+.flow-bar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.flow-zoom { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; align-self: center; }
+.flow-stage { flex: 1; overflow: auto; touch-action: pan-x pan-y; background: #fff; border-radius: 8px; }
+.flow-stage img { display: block; height: auto; max-width: none; }
+@media (max-width: 600px) { .seg button { font-size: 13px; padding: 10px 2px; } }

@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const prefix = "nrp-review:" + scope + ":";
-const CACHE = prefix + "v3";
-const FILES = ["./", "./index.html", "./assets/app.js", "./assets/app.css", "./manifest.webmanifest"]
+const CACHE = prefix + "v4";
+const FILES = ["./", "./index.html", "./assets/app.js", "./assets/app.css", "./manifest.webmanifest", "./assets/tsn-nrp-2026-01-1.jpg", "./assets/tsn-nrp-2026-01-2.jpg"]
   .map((file) => new URL(file, scope).href);
 
 self.addEventListener("install", (e) => {
