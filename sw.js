@@ -1,11 +1,21 @@
 const scope = self.registration.scope;
 const prefix = "nrp-review:" + scope + ":";
-const CACHE = prefix + "v4";
+const CACHE = prefix + "v5";
 const FILES = ["./", "./index.html", "./assets/app.js", "./assets/app.css", "./manifest.webmanifest", "./assets/tsn-nrp-2026-01-1.jpg", "./assets/tsn-nrp-2026-01-2.jpg"]
   .map((file) => new URL(file, scope).href);
 
+// GitHub Pages lets browsers reuse files for 10 minutes. Always revalidate with the server
+// so a new deploy is not hidden behind an older copy; fall back to the cache when offline.
+async function fresh(key) {
+  return fetch(key, { cache: "no-cache" });
+}
+
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map(async (key) => {
+    const response = await fresh(key);
+    if (!response.ok) throw new Error(key);
+    await c.put(key, response);
+  }))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys
@@ -19,7 +29,7 @@ self.addEventListener("fetch", (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const response = await fetch(e.request);
+      const response = await fresh(url.href);
       if (response.ok && !response.redirected) {
         await cache.put(url.href, response.clone()).catch(() => {});
       }

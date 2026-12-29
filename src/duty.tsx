@@ -286,7 +286,7 @@ export function Duty() {
         <H2>值班快速模式</H2>
         <div className="patient">
           {!(p && (ss || !edit)) ? (
-          <details className="collapsible">
+          <details className="collapsible" open>
             <summary>官方流程圖（台灣新生兒科醫學會 2026.01）</summary>
             <div className="collapsible-body"><Flowchart /></div>
           </details>
